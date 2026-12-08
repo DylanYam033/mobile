@@ -60,13 +60,16 @@ export const solicitudesApi = {
   crear: (input: { tipoServicio: TipoServicio; descripcion: string }) =>
     api<Solicitud>('/api/solicitudes', { method: 'POST', body: JSON.stringify(input) }),
 
-  subirFotos: (id: string, fotos: FotoLocal[]) => {
-    const form = new FormData();
+  // Una petición por foto: Vercel limita el body de cada función a 4.5 MB
+  subirFotos: async (id: string, fotos: FotoLocal[]) => {
+    const subidas: Adjunto[] = [];
     for (const f of fotos) {
+      const form = new FormData();
       // React Native acepta { uri, name, type } como archivo en FormData
       form.append('imagenes', { uri: f.uri, name: f.name, type: f.mimeType } as unknown as Blob);
+      subidas.push(...(await api<Adjunto[]>(`/api/solicitudes/${id}/adjuntos`, { method: 'POST', body: form })));
     }
-    return api<Adjunto[]>(`/api/solicitudes/${id}/adjuntos`, { method: 'POST', body: form });
+    return subidas;
   },
 };
 
