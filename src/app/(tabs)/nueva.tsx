@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { useRef, useState } from 'react';
+import { Alert, KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
@@ -12,6 +12,7 @@ import { FotosPicker } from '@/components/FotosPicker';
 import { AppText } from '@/components/ui/AppText';
 import { Button } from '@/components/ui/Button';
 import { TextField } from '@/components/ui/TextField';
+import { useKeyboardScroll, type ScrollViewRef } from '@/hooks/useKeyboardScroll';
 import { colors, gradients, radius, shadow, spacing } from '@/theme';
 import {
   DESCRIPCION_MAX,
@@ -24,6 +25,8 @@ import {
 export default function NuevaSolicitudScreen() {
   const { perfil } = useAuth();
   const insets = useSafeAreaInsets();
+  const scrollRef = useRef<ScrollViewRef>(null);
+  const teclado = useKeyboardScroll(scrollRef);
 
   const [tipo, setTipo] = useState<TipoServicio | null>(null);
   const [descripcion, setDescripcion] = useState('');
@@ -73,8 +76,9 @@ export default function NuevaSolicitudScreen() {
   return (
     <LinearGradient colors={gradients.soft} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.root}>
       <StatusBar style="dark" />
-      <KeyboardAvoidingView style={styles.root} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <KeyboardAvoidingView style={styles.root} behavior="padding">
         <ScrollView
+          ref={scrollRef}
           contentContainerStyle={[styles.content, { paddingTop: insets.top + spacing.xl }]}
           keyboardShouldPersistTaps="handled"
         >
@@ -124,20 +128,24 @@ export default function NuevaSolicitudScreen() {
             )}
           </View>
 
-          <TextField
-            label="Descripción"
-            multiline
-            value={descripcion}
-            onChangeText={(v) => {
-              setDescripcion(v);
-              if (errores.descripcion) setErrores((e) => ({ ...e, descripcion: undefined }));
-            }}
-            maxLength={DESCRIPCION_MAX}
-            placeholder="Ej.: Hay una fuga de agua bajo el lavaplatos de la cocina."
-            error={errores.descripcion}
-            hint={`${descripcion.trim().length}/${DESCRIPCION_MAX} caracteres`}
-            editable={!enviando}
-          />
+          {/* Hijo directo del ScrollView: su posición se usa para desplazar al abrir el teclado */}
+          <View onLayout={(e) => teclado.registrar('descripcion', e)}>
+            <TextField
+              label="Descripción"
+              onFocus={() => teclado.enfocar('descripcion')}
+              multiline
+              value={descripcion}
+              onChangeText={(v) => {
+                setDescripcion(v);
+                if (errores.descripcion) setErrores((e) => ({ ...e, descripcion: undefined }));
+              }}
+              maxLength={DESCRIPCION_MAX}
+              placeholder="Ej.: Hay una fuga de agua bajo el lavaplatos de la cocina."
+              error={errores.descripcion}
+              hint={`${descripcion.trim().length}/${DESCRIPCION_MAX} caracteres`}
+              editable={!enviando}
+            />
+          </View>
 
           <View style={styles.section}>
             <AppText variant="label">Fotos</AppText>

@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from 'react-native';
+import { useRef, useState } from 'react';
+import { KeyboardAvoidingView, ScrollView, StyleSheet, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Image } from 'expo-image';
 import { StatusBar } from 'expo-status-bar';
@@ -8,11 +8,14 @@ import { useAuth } from '@/auth/AuthProvider';
 import { AppText } from '@/components/ui/AppText';
 import { Button } from '@/components/ui/Button';
 import { TextField } from '@/components/ui/TextField';
+import { useKeyboardScroll, type ScrollViewRef } from '@/hooks/useKeyboardScroll';
 import { colors, gradients, radius, spacing } from '@/theme';
 
 export default function LoginScreen() {
   const { signIn } = useAuth();
   const insets = useSafeAreaInsets();
+  const scrollRef = useRef<ScrollViewRef>(null);
+  const teclado = useKeyboardScroll(scrollRef);
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -38,8 +41,13 @@ export default function LoginScreen() {
   return (
     <View style={styles.root}>
       <StatusBar style="light" />
-      <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled" bounces={false}>
+      <KeyboardAvoidingView style={styles.flex} behavior="padding">
+        <ScrollView
+          ref={scrollRef}
+          contentContainerStyle={styles.scroll}
+          keyboardShouldPersistTaps="handled"
+          bounces={false}
+        >
           <LinearGradient
             colors={gradients.hero}
             start={{ x: 0, y: 0 }}
@@ -64,7 +72,10 @@ export default function LoginScreen() {
             <AppText style={styles.tagline}>Tu hogar, en buenas manos.</AppText>
           </LinearGradient>
 
-          <View style={[styles.sheet, { paddingBottom: insets.bottom + spacing.xl }]}>
+          <View
+            style={[styles.sheet, { paddingBottom: insets.bottom + spacing.xl }]}
+            onLayout={(e) => teclado.registrar('form', e)}
+          >
             <View style={styles.sheetHeader}>
               <AppText variant="title">Bienvenido</AppText>
               <AppText>Ingresa para gestionar las solicitudes de tu hogar.</AppText>
@@ -84,6 +95,7 @@ export default function LoginScreen() {
               error={errors.email}
               editable={!loading}
               returnKeyType="next"
+              onFocus={() => teclado.enfocar('form')}
             />
             <TextField
               label="Contraseña"
@@ -97,6 +109,7 @@ export default function LoginScreen() {
               error={errors.password}
               editable={!loading}
               returnKeyType="go"
+              onFocus={() => teclado.enfocar('form')}
               onSubmitEditing={onSubmit}
             />
 

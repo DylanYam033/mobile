@@ -2,7 +2,7 @@ import { supabase } from './supabase';
 import type { Adjunto, ResumenEstados, Solicitud, SolicitudDetalle, TipoServicio } from '@/types/solicitud';
 
 // IP LAN del PC (ej. http://192.168.1.8:3000): en el teléfono `localhost` es el propio teléfono.
-const BASE = process.env.EXPO_PUBLIC_API_URL!;
+const BASE = process.env.EXPO_PUBLIC_API_URL!.replace(/\/+$/, '');
 
 export class ApiError extends Error {
   readonly status: number;
