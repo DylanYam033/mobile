@@ -1,3 +1,4 @@
+import * as FileSystem from 'expo-file-system/legacy';
 import { supabase } from './supabase';
 import type { Adjunto, ResumenEstados, Solicitud, SolicitudDetalle, TipoServicio } from '@/types/solicitud';
 
@@ -15,31 +16,60 @@ export class ApiError extends Error {
   }
 }
 
-async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
-  const { data: { session } } = await supabase.auth.getSession();
-  const isForm = init.body instanceof FormData;
+const MENSAJE_RED = 'No pudimos conectarnos. Revisa tu conexión e inténtalo de nuevo.';
 
+async function authHeader(): Promise<Record<string, string>> {
+  const { data: { session } } = await supabase.auth.getSession();
+  return session ? { Authorization: `Bearer ${session.access_token}` } : {};
+}
+
+// Convierte la respuesta de la API ({ data } | { error }) en datos o ApiError
+async function procesar<T>(status: number, ok: boolean, json: any): Promise<T> {
+  if (!ok) {
+    if (status === 401) await supabase.auth.signOut();
+    throw new ApiError(status, json?.error?.code ?? 'UNKNOWN', json?.error?.message ?? 'Ocurrió un error inesperado');
+  }
+  return json.data as T;
+}
+
+async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   let res: Response;
   try {
     res = await fetch(`${BASE}${path}`, {
       ...init,
-      headers: {
-        // Con FormData, fetch pone el Content-Type con su boundary
-        ...(!isForm && { 'Content-Type': 'application/json' }),
-        ...(session && { Authorization: `Bearer ${session.access_token}` }),
-        ...init.headers,
-      },
+      headers: { 'Content-Type': 'application/json', ...(await authHeader()), ...init.headers },
     });
-  } catch {
-    throw new ApiError(0, 'NETWORK_ERROR', 'No pudimos conectarnos. Revisa tu conexión e inténtalo de nuevo.');
+  } catch (e) {
+    console.warn(`[api] ${init.method ?? 'GET'} ${path} falló:`, e);
+    throw new ApiError(0, 'NETWORK_ERROR', MENSAJE_RED);
   }
+  return procesar<T>(res.status, res.ok, await res.json().catch(() => ({})));
+}
 
-  const json = await res.json().catch(() => ({}));
-  if (!res.ok) {
-    if (res.status === 401) await supabase.auth.signOut();
-    throw new ApiError(res.status, json?.error?.code ?? 'UNKNOWN', json?.error?.message ?? 'Ocurrió un error inesperado');
+// Subida nativa (expo-file-system): evita los errores de red de FormData + { uri } en
+// React Native, sobre todo en Android. Envía multipart estándar con el campo "imagenes".
+async function subirArchivo<T>(path: string, foto: FotoLocal): Promise<T> {
+  let res: FileSystem.FileSystemUploadResult;
+  try {
+    res = await FileSystem.uploadAsync(`${BASE}${path}`, foto.uri, {
+      httpMethod: 'POST',
+      uploadType: FileSystem.FileSystemUploadType.MULTIPART,
+      fieldName: 'imagenes',
+      mimeType: foto.mimeType,
+      headers: await authHeader(),
+    });
+  } catch (e) {
+    console.warn(`[api] subida de ${foto.name} falló:`, e);
+    throw new ApiError(0, 'NETWORK_ERROR', MENSAJE_RED);
   }
-  return json.data as T;
+  let json: unknown = {};
+  try {
+    json = JSON.parse(res.body);
+  } catch {
+    // Respuestas no JSON (p. ej. 413 de Vercel por tamaño) se reportan por status
+    if (res.status === 413) throw new ApiError(413, 'INVALID_FILE', 'La foto es demasiado pesada. Intenta con otra.');
+  }
+  return procesar<T>(res.status, res.status >= 200 && res.status < 300, json);
 }
 
 export interface FotoLocal {
@@ -64,10 +94,7 @@ export const solicitudesApi = {
   subirFotos: async (id: string, fotos: FotoLocal[]) => {
     const subidas: Adjunto[] = [];
     for (const f of fotos) {
-      const form = new FormData();
-      // React Native acepta { uri, name, type } como archivo en FormData
-      form.append('imagenes', { uri: f.uri, name: f.name, type: f.mimeType } as unknown as Blob);
-      subidas.push(...(await api<Adjunto[]>(`/api/solicitudes/${id}/adjuntos`, { method: 'POST', body: form })));
+      subidas.push(...(await subirArchivo<Adjunto[]>(`/api/solicitudes/${id}/adjuntos`, f)));
     }
     return subidas;
   },
