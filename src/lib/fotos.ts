@@ -7,9 +7,28 @@ const OPCIONES: ImagePicker.ImagePickerOptions = {
   quality: 0.6, // comprime: las fotos de cámara suelen pasar de 5 MB
 };
 
+const MIME_POR_EXTENSION: Record<string, string> = {
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  png: 'image/png',
+  webp: 'image/webp',
+  heic: 'image/heic',
+  heif: 'image/heif',
+};
+
+// Algunos Android reportan "image/jpg" (no estándar) o no reportan tipo: se normaliza
+// a partir del mimeType o de la extensión del archivo.
+function normalizarMime(a: ImagePicker.ImagePickerAsset): string {
+  const tipo = a.mimeType?.toLowerCase();
+  if (tipo === 'image/jpg' || tipo === 'image/pjpeg') return 'image/jpeg';
+  if (tipo && Object.values(MIME_POR_EXTENSION).includes(tipo)) return tipo;
+  const ext = (a.fileName ?? a.uri).split('?')[0].split('.').pop()?.toLowerCase() ?? '';
+  return MIME_POR_EXTENSION[ext] ?? 'image/jpeg';
+}
+
 function aFotoLocal(a: ImagePicker.ImagePickerAsset, i: number): FotoLocal {
-  const mimeType = a.mimeType ?? (a.uri.toLowerCase().endsWith('.png') ? 'image/png' : 'image/jpeg');
-  const ext = mimeType.split('/')[1] ?? 'jpg';
+  const mimeType = normalizarMime(a);
+  const ext = mimeType === 'image/jpeg' ? 'jpg' : mimeType.split('/')[1];
   return { uri: a.uri, mimeType, name: a.fileName ?? `foto-${Date.now()}-${i}.${ext}`, size: a.fileSize };
 }
 
